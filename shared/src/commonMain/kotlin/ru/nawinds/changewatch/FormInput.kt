@@ -1,6 +1,8 @@
 package ru.nawinds.changewatch
 
 import io.ktor.http.Url
+import org.jetbrains.compose.resources.StringResource
+import ru.nawinds.changewatch.resources.*
 
 internal data class SheetLink(val id: String, val gid: Long)
 
@@ -27,18 +29,18 @@ internal enum class Field { ACCOUNT_NAME, LOGIN, PASSWORD, LINK, NAME, ROW_KEY, 
 
 private val loginPattern = Regex("[A-Za-z0-9._-]{3,32}")
 
-internal fun passwordFormErrors(login: String, password: String, name: String? = null): Map<Field, String> =
+internal fun passwordFormErrors(login: String, password: String, name: String? = null): Map<Field, StringResource> =
     buildMap {
         if (name != null && name.trim().length !in 1..100) {
-            put(Field.ACCOUNT_NAME, "Введите имя от 1 до 100 символов.")
+            put(Field.ACCOUNT_NAME, Res.string.validation_name)
         }
         if (!loginPattern.matches(login.trim())) {
-            put(Field.LOGIN, "От 3 до 32 символов: латинские буквы, цифры, точка, дефис или подчёркивание.")
+            put(Field.LOGIN, Res.string.validation_login)
         }
         val characters = password.indices.count { index ->
             !password[index].isLowSurrogate() || index == 0 || !password[index - 1].isHighSurrogate()
         }
-        if (characters !in 15..128) put(Field.PASSWORD, "Пароль должен содержать от 15 до 128 символов.")
+        if (characters !in 15..128) put(Field.PASSWORD, Res.string.validation_password)
     }
 
 internal data class MonitorDraft(
@@ -52,14 +54,14 @@ internal data class MonitorDraft(
     val columnNames: List<String>
         get() = columns.lineSequence().map(String::trim).filter(String::isNotEmpty).toList()
 
-    fun errors(): Map<Field, String> = buildMap {
-        if (sheetLink(link) == null) put(Field.LINK, "Введите ссылку Google Таблиц с корректным gid.")
-        if (name.trim().length !in 1..200) put(Field.NAME, "Введите от 1 до 200 символов.")
-        if (rowKey.trim().length !in 1..200) put(Field.ROW_KEY, "Введите заголовок ключевого столбца.")
-        if (rowValue.trim().length !in 1..200) put(Field.ROW_VALUE, "Введите значение длиной до 200 символов.")
+    fun errors(): Map<Field, StringResource> = buildMap {
+        if (sheetLink(link) == null) put(Field.LINK, Res.string.validation_sheet_link)
+        if (name.trim().length !in 1..200) put(Field.NAME, Res.string.validation_monitor_name)
+        if (rowKey.trim().length !in 1..200) put(Field.ROW_KEY, Res.string.validation_row_key)
+        if (rowValue.trim().length !in 1..200) put(Field.ROW_VALUE, Res.string.validation_row_value)
         val names = columnNames
         if (names.size !in 1..50 || names.any { it.length > 200 } || names.distinct().size != names.size) {
-            put(Field.COLUMNS, "Укажите от 1 до 50 разных заголовков, до 200 символов каждый.")
+            put(Field.COLUMNS, Res.string.validation_columns)
         }
     }
 

@@ -47,8 +47,19 @@ struct ComposeView: UIViewControllerRepresentable {
 }
 
 struct ContentView: View {
+    @AppStorage("changewatch.theme") private var theme = "SYSTEM"
+
+    private var colorScheme: ColorScheme? {
+        switch theme {
+        case "LIGHT": .light
+        case "DARK": .dark
+        default: nil
+        }
+    }
+
     var body: some View {
         ComposeView()
             .ignoresSafeArea(.container)
+            .preferredColorScheme(colorScheme)
     }
 }

@@ -81,3 +81,7 @@ kotlin {
         }
     }
 }
+
+compose.resources {
+    packageOfResClass = "ru.nawinds.changewatch.resources"
+}

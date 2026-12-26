@@ -57,11 +57,11 @@ private const val channelId = "monitor_changes"
 private const val logTag = "ChangeWatchPush"
 private const val installationKey = "installationId"
 private const val monitorKey = "monitorId"
-private const val changeMessage = "В отслеживаемой таблице есть изменение"
 
 @Composable
 internal fun BoxScope.AndroidPushEffects(model: WatchModel, pushIntent: Intent?, consumePush: () -> Unit) {
-    val context = LocalContext.current.applicationContext
+    val activityContext = LocalContext.current
+    val context = activityContext.applicationContext
     val installationId = model.session?.pushInstallationId
     val scope = rememberCoroutineScope()
     val snackbar = remember(installationId) { SnackbarHostState() }
@@ -87,8 +87,8 @@ internal fun BoxScope.AndroidPushEffects(model: WatchModel, pushIntent: Intent?,
             AndroidPush.receivedChanges.collectLatest { change ->
                 if (change.installationId != installationId) return@collectLatest
                 val result = snackbar.showSnackbar(
-                    message = change.foregroundMessage,
-                    actionLabel = "Открыть",
+                    message = change.foregroundMessage(activityContext),
+                    actionLabel = activityContext.getString(R.string.notification_open),
                     withDismissAction = true,
                     duration = SnackbarDuration.Long,
                 )
@@ -123,9 +123,14 @@ internal data class ReceivedChange(
     val monitorName: String?,
     val columns: String?,
 ) {
-    val title: String get() = monitorName ?: "ChangeWatch"
-    val body: String get() = columns?.let { "Столбцы: $it" } ?: changeMessage
-    val foregroundMessage: String get() = monitorName?.let { "$it\n$body" } ?: body
+    fun body(context: Context): String =
+        columns?.let { context.getString(R.string.notification_columns, it) }
+            ?: context.getString(R.string.notification_change)
+
+    fun foregroundMessage(context: Context): String {
+        val body = body(context)
+        return monitorName?.let { context.getString(R.string.notification_summary, it, body) } ?: body
+    }
 }
 
 internal object AndroidPush {
@@ -134,7 +139,7 @@ internal object AndroidPush {
 
     fun ensureChannel(context: Context) {
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(channelId, "Изменения в таблицах", NotificationManager.IMPORTANCE_DEFAULT),
+            NotificationChannel(channelId, context.getString(R.string.notification_channel_changes), NotificationManager.IMPORTANCE_DEFAULT),
         )
     }
 
@@ -246,16 +251,18 @@ class ChangeWatchMessagingService : FirebaseMessagingService() {
             putExtra(monitorKey, monitorId)
         } ?: return
         val open = PendingIntent.getActivity(this, 0, launch, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val appName = applicationInfo.loadLabel(packageManager)
+        val body = change.body(this)
         val publicNotification = Notification.Builder(this, channelId)
             .setSmallIcon(R.drawable.ic_monitor_change)
-            .setContentTitle("ChangeWatch")
-            .setContentText(changeMessage)
+            .setContentTitle(appName)
+            .setContentText(getString(R.string.notification_change))
             .build()
         val notification = Notification.Builder(this, channelId)
             .setSmallIcon(R.drawable.ic_monitor_change)
-            .setContentTitle(change.title)
-            .setContentText(change.body)
-            .setStyle(Notification.BigTextStyle().bigText(change.body))
+            .setContentTitle(change.monitorName ?: appName)
+            .setContentText(body)
+            .setStyle(Notification.BigTextStyle().bigText(body))
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setPublicVersion(publicNotification)
             .setContentIntent(open)

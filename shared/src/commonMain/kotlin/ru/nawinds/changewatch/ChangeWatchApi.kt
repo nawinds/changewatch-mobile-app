@@ -11,14 +11,16 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpMethod
 import io.ktor.http.contentType
+import kotlin.time.Clock
+import kotlin.time.Instant
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import kotlin.time.Clock
-import kotlin.time.Instant
+import org.jetbrains.compose.resources.StringResource
+import ru.nawinds.changewatch.resources.*
 
 @Serializable
 internal data class Account(val id: String, val name: String)
@@ -51,11 +53,11 @@ internal data class Source(
 )
 
 @Serializable
-internal enum class Rule(val title: String) {
-    ANY_CHANGE("Любое изменение"),
-    VALUE_APPEARED("Появилось значение"),
-    INCREASED("Число выросло"),
-    DECREASED("Число уменьшилось"),
+internal enum class Rule(val title: StringResource) {
+    ANY_CHANGE(Res.string.rule_any_change),
+    VALUE_APPEARED(Res.string.rule_value_appeared),
+    INCREASED(Res.string.rule_increased),
+    DECREASED(Res.string.rule_decreased),
 }
 
 @Serializable
@@ -82,20 +84,20 @@ internal data class Monitor(
     val values: Map<String, String?>,
     val lastError: String? = null,
 ) {
-    val status: String
+    val status: StringResource
         get() = when {
-            !active -> "На паузе"
-            lastError != null -> "Ошибка проверки"
-            !initialized -> "Ожидает проверки"
-            else -> "Активен"
+            !active -> Res.string.status_paused
+            lastError != null -> Res.string.status_failed
+            !initialized -> Res.string.status_pending
+            else -> Res.string.status_active
         }
 }
 
 @Serializable
-internal enum class ChangeType(val title: String) {
-    VALUE_APPEARED("Появилось"),
-    VALUE_REMOVED("Удалено"),
-    VALUE_CHANGED("Изменилось"),
+internal enum class ChangeType(val title: StringResource) {
+    VALUE_APPEARED(Res.string.change_appeared),
+    VALUE_REMOVED(Res.string.change_removed),
+    VALUE_CHANGED(Res.string.change_changed),
 }
 
 @Serializable

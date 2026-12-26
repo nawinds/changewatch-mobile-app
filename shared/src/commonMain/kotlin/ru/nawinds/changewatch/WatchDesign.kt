@@ -2,7 +2,6 @@ package ru.nawinds.changewatch
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -50,6 +49,7 @@ private val daylight = lightColorScheme(
     onBackground = Color(0xFF262923),
     surface = Color(0xFFFAF8F3),
     onSurface = Color(0xFF262923),
+    surfaceContainerHigh = Color(0xFFF0EDE5),
     surfaceVariant = Color(0xFFF0EDE5),
     onSurfaceVariant = Color(0xFF5C6056),
     outline = Color(0xFF75796D),
@@ -71,6 +71,7 @@ private val nighttime = darkColorScheme(
     onBackground = Color(0xFFF0EFE6),
     surface = Color(0xFF1B1E19),
     onSurface = Color(0xFFF0EFE6),
+    surfaceContainerHigh = Color(0xFF2C3228),
     surfaceVariant = Color(0xFF272C24),
     onSurfaceVariant = Color(0xFFBFC4B6),
     outline = Color(0xFF9CA292),
@@ -99,9 +100,9 @@ private val watchType = Typography(
 )
 
 @Composable
-internal fun WatchTheme(content: @Composable () -> Unit) {
+internal fun WatchTheme(dark: Boolean, content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = if (isSystemInDarkTheme()) nighttime else daylight,
+        colorScheme = if (dark) nighttime else daylight,
         typography = watchType,
         shapes = Shapes(
             small = RoundedCornerShape(6.dp),
@@ -115,7 +116,7 @@ internal fun WatchTheme(content: @Composable () -> Unit) {
 
 internal enum class Glyph {
     Mark, Back, Forward, Add, Refresh, Account, Table, Clock, Link, Check,
-    Row, Rule, Calendar, Filter, Key, Heart, Exit, Pause, Play, Trash,
+    Row, Rule, Calendar, Filter, Key, Heart, Exit, Pause, Play, Trash, Theme,
 }
 
 @Composable
@@ -186,6 +187,16 @@ internal fun WatchGlyph(glyph: Glyph, color: Color, modifier: Modifier = Modifie
                     frame()
                     line(4f, 15f, 8.5f, 15f, 11.5f, 9f, 15f, 14f, 20f, 10f)
                     dot(15f, 14f, 1.4f)
+                }
+                Glyph.Theme -> {
+                    val crescent = Path().apply {
+                        moveTo(11f, 3.5f)
+                        cubicTo(4f, 4.5f, 1.5f, 12.5f, 6f, 17.5f)
+                        cubicTo(10f, 22f, 18f, 20.5f, 20.5f, 14f)
+                        cubicTo(14.5f, 16f, 8.5f, 9.5f, 11f, 3.5f)
+                        close()
+                    }
+                    drawPath(crescent, color, style = stroke)
                 }
                 Glyph.Back -> {
                     line(11f, 6f, 5f, 12f, 11f, 18f)

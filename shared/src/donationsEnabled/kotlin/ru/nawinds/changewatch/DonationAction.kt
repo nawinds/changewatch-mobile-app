@@ -42,16 +42,19 @@ import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
-import kotlin.uuid.ExperimentalUuidApi
-import kotlin.uuid.Uuid
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
+import ru.nawinds.changewatch.resources.*
 
 @Composable
 internal fun DonationAction(session: Session, enabled: Boolean) {
     var open by remember { mutableStateOf(false) }
-    WatchActionRow("Поддержать проект", Glyph.Heart, enabled, { open = true })
+    WatchActionRow(stringResource(Res.string.donation_title), Glyph.Heart, enabled, { open = true })
     if (open) DonationDialog(session.credentials.token) { open = false }
 }
 
@@ -64,7 +67,7 @@ private fun DonationDialog(token: String, onClose: () -> Unit) {
     val focus = LocalFocusManager.current
     var loading by remember { mutableStateOf(true) }
     var available by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf<StringResource?>(null) }
     var attempt by remember { mutableStateOf<DonationAttempt?>(null) }
     var id by remember { mutableStateOf<String?>(null) }
     var amount by remember { mutableStateOf("") }
@@ -77,6 +80,7 @@ private fun DonationDialog(token: String, onClose: () -> Unit) {
     val kopecks = donationKopecks(amount)
     val expiryMonth = month.toIntOrNull()?.takeIf { it in 1..12 }
     val expiryYear = year.toIntOrNull()?.takeIf { it in 2000..9999 }
+    val decimalAmount = stringResource(Res.string.donation_decimal_separator)
     val done = attempt?.status?.let { it != DonationStatus.PENDING } == true
 
     fun clearCard() {
@@ -93,16 +97,16 @@ private fun DonationDialog(token: String, onClose: () -> Unit) {
             if (id != null && id != current.id) clearCard()
             attempt = current
             id = current.id
-            amount = rubles(current.amountKopecks)
+            amount = formatRubles(current.amountKopecks, decimalAmount)
             if (current.status != DonationStatus.PENDING) clearCard()
         }
         message = when {
-            !state.available -> "Донаты через Z‑Bank сейчас недоступны."
-            current?.status == DonationStatus.SUCCEEDED -> "Спасибо за поддержку!"
+            !state.available -> Res.string.donation_unavailable
+            current?.status == DonationStatus.SUCCEEDED -> Res.string.donation_thanks
             current?.status == DonationStatus.DECLINED -> declineMessage(current.errorCode)
-            state.errorCode == "CONFLICT" -> "Z‑Bank ожидает исходные данные этой операции. Проверьте сумму и реквизиты."
+            state.errorCode == "CONFLICT" -> Res.string.donation_conflict
             current?.status == DonationStatus.PENDING ->
-                "Банк пока не подтвердил операцию. Для повторной отправки используйте ту же сумму и карту."
+                Res.string.donation_pending
             else -> null
         }
     }
@@ -114,7 +118,7 @@ private fun DonationDialog(token: String, onClose: () -> Unit) {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            message = "Не удалось открыть оплату через Z‑Bank. Попробуйте ещё раз."
+            message = Res.string.donation_opening_failed
         } finally {
             loading = false
         }
@@ -124,47 +128,47 @@ private fun DonationDialog(token: String, onClose: () -> Unit) {
     AlertDialog(
         onDismissRequest = { if (!loading) onClose() },
         properties = DialogProperties(dismissOnBackPress = !loading, dismissOnClickOutside = !loading),
-        title = { Text("Поддержать проект") },
+        title = { Text(stringResource(Res.string.donation_title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (available && !done) {
-                    Text("Оплата картой Z‑Bank", style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(Res.string.donation_card_payment), style = MaterialTheme.typography.titleMedium)
                     DonationField(
-                        amount, "Сумма, ₽", KeyboardType.Decimal, !loading && id == null,
-                        if (validate && kopecks == null) "Введите сумму больше нуля." else null,
+                        amount, stringResource(Res.string.donation_amount), KeyboardType.Decimal, !loading && id == null,
+                        if (validate && kopecks == null) stringResource(Res.string.donation_amount_error) else null,
                     ) { amount = it.take(18) }
                     val editCard = !loading && !retryLocked
                     DonationField(
-                        number, "Номер карты", KeyboardType.Number, editCard,
-                        if (validate && number.length != 16) "Введите 16 цифр." else null,
+                        number, stringResource(Res.string.donation_card_number), KeyboardType.Number, editCard,
+                        if (validate && number.length != 16) stringResource(Res.string.donation_card_number_error) else null,
                         transformation = groupCardDigits,
                     ) { number = it.asciiDigits().take(16) }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         DonationField(
-                            month, "Месяц", KeyboardType.Number, editCard,
-                            if (validate && expiryMonth == null) "От 1 до 12" else null,
+                            month, stringResource(Res.string.donation_month), KeyboardType.Number, editCard,
+                            if (validate && expiryMonth == null) stringResource(Res.string.donation_month_error) else null,
                             modifier = Modifier.weight(1f),
                         ) { month = it.asciiDigits().take(2) }
                         DonationField(
-                            year, "Год", KeyboardType.Number, editCard,
-                            if (validate && expiryYear == null) "4 цифры" else null,
+                            year, stringResource(Res.string.donation_year), KeyboardType.Number, editCard,
+                            if (validate && expiryYear == null) stringResource(Res.string.donation_year_error) else null,
                             modifier = Modifier.weight(1f),
                         ) { year = it.asciiDigits().take(4) }
                     }
                     DonationField(
-                        cvv, "CVV", KeyboardType.NumberPassword, editCard,
-                        if (validate && cvv.length != 3) "Введите 3 цифры." else null,
+                        cvv, stringResource(Res.string.donation_cvv), KeyboardType.NumberPassword, editCard,
+                        if (validate && cvv.length != 3) stringResource(Res.string.donation_cvv_error) else null,
                         transformation = PasswordVisualTransformation(),
                     ) { cvv = it.asciiDigits().take(3) }
                 }
-                (if (loading) "Связываемся с сервером…" else message)?.let {
-                    Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                (if (loading) Res.string.donation_loading else message)?.let {
+                    Text(stringResource(it), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 }
                 if (done) {
-                    Text("${rubles(requireNotNull(attempt).amountKopecks)} ₽", style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(Res.string.donation_amount_display, rubles(requireNotNull(attempt).amountKopecks)), style = MaterialTheme.typography.titleMedium)
                 }
                 attempt?.operationId?.let {
-                    Text("Операция $it", style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(Res.string.donation_operation, it), style = MaterialTheme.typography.bodySmall)
                 }
             }
         },
@@ -177,7 +181,7 @@ private fun DonationDialog(token: String, onClose: () -> Unit) {
                     message = null
                     retryLocked = false
                     validate = false
-                }) { Text("Новый донат") }
+                }) { Text(stringResource(Res.string.donation_new)) }
                 available -> Button(
                     enabled = !loading,
                     onClick = {
@@ -200,7 +204,7 @@ private fun DonationDialog(token: String, onClose: () -> Unit) {
                                 throw cancelled
                             } catch (_: Exception) {
                                 retryLocked = true
-                                message = "Результат неизвестен. Повторите эту же операцию, чтобы избежать двойного списания."
+                                message = Res.string.donation_unknown_result
                             } finally {
                                 loading = false
                             }
@@ -208,15 +212,15 @@ private fun DonationDialog(token: String, onClose: () -> Unit) {
                     },
                 ) {
                     Text(when {
-                        id != null -> "Повторить отправку"
-                        kopecks != null -> "Отправить ${rubles(kopecks)} ₽"
-                        else -> "Отправить донат"
+                        id != null -> stringResource(Res.string.donation_resend)
+                        kopecks != null -> stringResource(Res.string.donation_submit_amount, rubles(kopecks))
+                        else -> stringResource(Res.string.donation_submit)
                     })
                 }
-                !loading -> TextButton({ scope.launch { load() } }) { Text("Попробовать снова") }
+                !loading -> TextButton({ scope.launch { load() } }) { Text(stringResource(Res.string.donation_try_again)) }
             }
         },
-        dismissButton = { TextButton(onClose, enabled = !loading) { Text("Закрыть") } },
+        dismissButton = { TextButton(onClose, enabled = !loading) { Text(stringResource(Res.string.donation_close)) } },
     )
 }
 
@@ -265,17 +269,21 @@ private fun donationKopecks(input: String): Long? {
 
 private fun String.asciiDigits() = filter { it in '0'..'9' }
 
-private fun rubles(kopecks: Long): String {
+@Composable
+private fun rubles(kopecks: Long): String =
+    formatRubles(kopecks, stringResource(Res.string.donation_decimal_separator))
+
+private fun formatRubles(kopecks: Long, separator: String): String {
     val whole = kopecks / 100
     val cents = kopecks % 100
-    return if (cents == 0L) whole.toString() else "$whole,${cents.toString().padStart(2, '0')}"
+    return if (cents == 0L) whole.toString() else "$whole$separator${cents.toString().padStart(2, '0')}"
 }
 
-private fun declineMessage(code: String?): String = when (code) {
-    "INSUFFICIENT_FUNDS" -> "На карте недостаточно средств. Донат не списан."
-    "INVALID_CARD_DETAILS" -> "Проверьте номер карты, срок действия и CVV. Донат не списан."
-    "CARD_UNAVAILABLE" -> "Карта недоступна для оплаты. Донат не списан."
-    else -> "Z‑Bank отклонил операцию. Донат не списан."
+private fun declineMessage(code: String?): StringResource = when (code) {
+    "INSUFFICIENT_FUNDS" -> Res.string.donation_insufficient_funds
+    "INVALID_CARD_DETAILS" -> Res.string.donation_invalid_card
+    "CARD_UNAVAILABLE" -> Res.string.donation_card_unavailable
+    else -> Res.string.donation_declined
 }
 
 @Serializable

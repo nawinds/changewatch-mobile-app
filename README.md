@@ -50,6 +50,12 @@ Android предоставляет OkHttp, защищённое хранилищ
 
 Для iOS задайте `changewatch.donations=false` в корневом `gradle.properties` перед сборкой в Xcode. Граница тестовой демонстрации оплаты указана в [сценариях](USE_CASES.md#7-поддержать-проект-через-z-bank).
 
+## Тема и локализация
+
+В разделе «Аккаунт» → «Тема» можно выбрать светлую, тёмную или системную тему. Выбор сохраняется на устройстве.
+
+Тексты общих экранов Android и iOS хранятся в [Compose `strings.xml`](shared/src/commonMain/composeResources/values/strings.xml). Для нового языка добавьте файл с теми же ключами в `composeResources/values-<код языка>/`, например `values-en/strings.xml`. Тексты системных уведомлений Android находятся в [Android `strings.xml`](shared/src/androidMain/res/values/strings.xml). Перевод уведомлений добавляется в соответствующий каталог `res/values-<код языка>/`.
+
 ## Проверки
 
 ```bash

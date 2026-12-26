@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notification_channel_changes">Изменения в таблицах</string>
+    <string name="notification_change">В отслеживаемой таблице есть изменение</string>
+    <string name="notification_columns">Столбцы: %1$s</string>
+    <string name="notification_summary">%1$s\n%2$s</string>
+    <string name="notification_open">Открыть</string>
+</resources>

@@ -3,17 +3,21 @@ package ru.nawinds.changewatch
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -57,6 +61,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
@@ -76,6 +81,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.datetime.TimeZone
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
+import ru.nawinds.changewatch.resources.*
 
 @Composable
 internal fun WatchApp(
@@ -88,7 +96,18 @@ internal fun WatchApp(
         enabled = model.screen in setOf(Screen.CREATE, Screen.DETAIL, Screen.HISTORY, Screen.ACCOUNT, Screen.ENABLE_PASSWORD),
         onBack = model::back,
     )
-    WatchTheme {
+    val appearance = rememberAppearanceStorage()
+    var themeMode by remember(appearance) {
+        val saved = appearance.read()
+        mutableStateOf(ThemeMode.entries.firstOrNull { it.name == saved } ?: ThemeMode.SYSTEM)
+    }
+    val dark = when (themeMode) {
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
+    PlatformSystemBars(dark)
+    WatchTheme(dark) {
         Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
             Box(
                 Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding(),
@@ -100,14 +119,21 @@ internal fun WatchApp(
                         Column {
                             LinearProgressIndicator(Modifier.fillMaxWidth())
                             Text(
-                                model.busy.orEmpty(),
+                                model.busy?.resolve().orEmpty(),
                                 Modifier.padding(horizontal = 24.dp, vertical = 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }
                     }
                     key(model.screen) {
-                        if (model.screen == Screen.LOGIN) LoginScreen(model) else SignedInScreen(model)
+                        if (model.screen == Screen.LOGIN) {
+                            LoginScreen(model)
+                        } else {
+                            SignedInScreen(model, themeMode) { mode ->
+                                themeMode = mode
+                                appearance.write(mode.name)
+                            }
+                        }
                     }
                 }
                 platformEffects(model)
@@ -130,9 +156,9 @@ private fun AppBar(model: WatchModel) {
         ) {
             if (root) {
                 BrandMark()
-                Text("ChangeWatch", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(Res.string.app_name), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 if (model.screen == Screen.MONITORS) {
-                    ToolbarButton(Glyph.Account, "Аккаунт", model.busy == null, model::openAccount)
+                    ToolbarButton(Glyph.Account, stringResource(Res.string.account), model.busy == null, model::openAccount)
                 }
             } else {
                 TextButton(
@@ -142,7 +168,7 @@ private fun AppBar(model: WatchModel) {
                 ) {
                     WatchGlyph(Glyph.Back, LocalContentColor.current)
                     Spacer(Modifier.width(7.dp))
-                    Text("Назад")
+                    Text(stringResource(Res.string.back))
                 }
             }
         }
@@ -168,8 +194,8 @@ private fun LoginScreen(model: WatchModel) {
     ScreenBody(model, maxWidth = 480.dp) {
         item {
             Heading(
-                if (registering) "Создать аккаунт" else "Вход",
-                if (registering) "Следите за изменениями в Google Таблицах." else null,
+                if (registering) stringResource(Res.string.create_account) else stringResource(Res.string.sign_in),
+                if (registering) stringResource(Res.string.introduction) else null,
                 modifier = Modifier.padding(top = 24.dp),
             )
         }
@@ -177,7 +203,7 @@ private fun LoginScreen(model: WatchModel) {
             key(registering) {
                 PasswordForm(
                     model,
-                    label = if (registering) "Создать аккаунт" else "Войти",
+                    label = if (registering) stringResource(Res.string.create_account) else stringResource(Res.string.sign_in_action),
                     showName = registering,
                     showRequirements = registering,
                     onSubmit = model::signIn,
@@ -187,7 +213,7 @@ private fun LoginScreen(model: WatchModel) {
         item {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 TextButton(model::switchLoginMode, enabled = model.busy == null) {
-                    Text(if (registering) "Уже есть аккаунт" else "Создать аккаунт")
+                    Text(if (registering) stringResource(Res.string.existing_account) else stringResource(Res.string.create_account))
                 }
             }
         }
@@ -197,10 +223,10 @@ private fun LoginScreen(model: WatchModel) {
 @Composable
 private fun EnablePasswordScreen(model: WatchModel) {
     ScreenBody(model, maxWidth = 480.dp) {
-        item { Heading("Подключить пароль", "Используйте логин и пароль для входа в этот аккаунт на другом устройстве.") }
+        item { Heading(stringResource(Res.string.enable_password), stringResource(Res.string.enable_password_description)) }
         item {
             PasswordForm(
-                model, label = "Подключить пароль", showRequirements = true,
+                model, label = stringResource(Res.string.enable_password), showRequirements = true,
                 onSubmit = { _, login, password -> model.enablePassword(login, password) },
             )
         }
@@ -228,13 +254,13 @@ private fun PasswordForm(
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (showName) {
-            Input(name, "Имя", model.fields[Field.ACCOUNT_NAME], enabled) {
+            Input(name, stringResource(Res.string.name), model.fields[Field.ACCOUNT_NAME], enabled) {
                 name = it
                 model.clearField(Field.ACCOUNT_NAME)
             }
         }
         Input(
-            login, "Логин", model.fields[Field.LOGIN], enabled,
+            login, stringResource(Res.string.login), model.fields[Field.LOGIN], enabled,
             keyboard = KeyboardType.Ascii,
             leading = Glyph.Account,
             autoCorrect = false,
@@ -243,15 +269,15 @@ private fun PasswordForm(
             model.clearField(Field.LOGIN)
         }
         Input(
-            password, "Пароль", model.fields[Field.PASSWORD], enabled,
+            password, stringResource(Res.string.password), model.fields[Field.PASSWORD], enabled,
             keyboard = KeyboardType.Password,
             secret = !showPassword,
-            description = if (showRequirements) "От 15 до 128 символов." else null,
+            description = if (showRequirements) stringResource(Res.string.password_length) else null,
             leading = Glyph.Key,
             onDone = submit,
             trailing = {
                 TextButton({ showPassword = !showPassword }, enabled = enabled) {
-                    Text(if (showPassword) "Скрыть" else "Показать")
+                    Text(if (showPassword) stringResource(Res.string.hide) else stringResource(Res.string.show))
                 }
             },
         ) {
@@ -263,13 +289,13 @@ private fun PasswordForm(
 }
 
 @Composable
-private fun SignedInScreen(model: WatchModel) {
+private fun SignedInScreen(model: WatchModel, themeMode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
     when (model.screen) {
         Screen.MONITORS -> MonitorList(model)
         Screen.CREATE -> CreateScreen(model)
         Screen.DETAIL -> DetailScreen(model)
         Screen.HISTORY -> HistoryScreen(model)
-        Screen.ACCOUNT -> AccountScreen(model)
+        Screen.ACCOUNT -> AccountScreen(model, themeMode, onThemeChange)
         Screen.ENABLE_PASSWORD -> EnablePasswordScreen(model)
         Screen.LOGIN -> Unit
     }
@@ -286,8 +312,8 @@ private fun MonitorList(model: WatchModel) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Heading("Мои мониторы", modifier = Modifier.weight(1f))
-                ToolbarButton(Glyph.Refresh, "Обновить список", enabled) { model.refreshMonitors() }
+                Heading(stringResource(Res.string.monitors), modifier = Modifier.weight(1f))
+                ToolbarButton(Glyph.Refresh, stringResource(Res.string.refresh_monitors), enabled) { model.refreshMonitors() }
             }
         }
         if (empty) {
@@ -298,15 +324,15 @@ private fun MonitorList(model: WatchModel) {
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     WatchGlyph(Glyph.Table, MaterialTheme.colorScheme.primary)
-                    Text("Мониторов пока нет", style = MaterialTheme.typography.titleLarge)
-                    Muted("Добавьте публичную таблицу и выберите, какие ячейки отслеживать.")
+                    Text(stringResource(Res.string.empty_monitors), style = MaterialTheme.typography.titleLarge)
+                    Muted(stringResource(Res.string.empty_monitors_description))
                 }
             }
         }
         item {
             Box(Modifier.padding(bottom = 20.dp)) {
                 Action(
-                    "Добавить монитор", enabled, model::openCreate,
+                    stringResource(Res.string.add_monitor), enabled, model::openCreate,
                     glyph = Glyph.Add, modifier = Modifier,
                 )
             }
@@ -361,37 +387,37 @@ private fun CreateScreen(model: WatchModel) {
         }
     }
     ScreenBody(model, listState) {
-        item { Heading("Новый монитор") }
+        item { Heading(stringResource(Res.string.new_monitor)) }
         if (model.needsCreateConfirmation) {
             item {
                 OutlinedButton(model::openList, Modifier.fillMaxWidth(), enabled = enabled) {
-                    Text("Проверить список мониторов")
+                    Text(stringResource(Res.string.check_monitor_list))
                 }
             }
         }
         item {
             Section {
-                SectionTitle("Таблица", Glyph.Table)
-                DraftInput(model, draft.name, "Название монитора", Field.NAME) { copy(name = it) }
-                DraftInput(model, draft.link, "Ссылка на Google Таблицу", Field.LINK,
-                    keyboard = KeyboardType.Uri, description = "Откройте доступ по ссылке и скопируйте адрес нужной вкладки.") { copy(link = it) }
+                SectionTitle(stringResource(Res.string.table), Glyph.Table)
+                DraftInput(model, draft.name, stringResource(Res.string.monitor_name), Field.NAME) { copy(name = it) }
+                DraftInput(model, draft.link, stringResource(Res.string.sheet_link), Field.LINK,
+                    keyboard = KeyboardType.Uri, description = stringResource(Res.string.sheet_link_description)) { copy(link = it) }
             }
         }
         item {
             Section {
-                SectionTitle("Строка", Glyph.Row)
-                DraftInput(model, draft.rowKey, "Ключевой столбец", Field.ROW_KEY,
-                    description = "Заголовок из первой строки, например «Студент».") { copy(rowKey = it) }
-                DraftInput(model, draft.rowValue, "Значение в ключевом столбце", Field.ROW_VALUE,
-                    description = "Значение, по которому находится одна строка.") { copy(rowValue = it) }
+                SectionTitle(stringResource(Res.string.row), Glyph.Row)
+                DraftInput(model, draft.rowKey, stringResource(Res.string.key_column), Field.ROW_KEY,
+                    description = stringResource(Res.string.key_column_description)) { copy(rowKey = it) }
+                DraftInput(model, draft.rowValue, stringResource(Res.string.key_value), Field.ROW_VALUE,
+                    description = stringResource(Res.string.key_value_description)) { copy(rowValue = it) }
             }
         }
         item {
             Section {
-                SectionTitle("Условия наблюдения", Glyph.Rule)
-                DraftInput(model, draft.columns, "Заголовки столбцов", Field.COLUMNS, multiline = true,
-                    description = "Каждый заголовок на отдельной строке.") { copy(columns = it) }
-                Text("Правило изменения", style = MaterialTheme.typography.titleMedium)
+                SectionTitle(stringResource(Res.string.watch_conditions), Glyph.Rule)
+                DraftInput(model, draft.columns, stringResource(Res.string.column_names), Field.COLUMNS, multiline = true,
+                    description = stringResource(Res.string.column_names_description)) { copy(columns = it) }
+                Text(stringResource(Res.string.change_rule), style = MaterialTheme.typography.titleMedium)
                 Column(Modifier.selectableGroup()) {
                     Rule.entries.forEach { rule ->
                         val selected = draft.rule == rule
@@ -406,14 +432,14 @@ private fun CreateScreen(model: WatchModel) {
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             RadioButton(selected, onClick = null, enabled = enabled)
-                            Text(rule.title, style = MaterialTheme.typography.bodyMedium)
+                            Text(stringResource(rule.title), style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                 }
             }
         }
         item {
-            Action("Создать монитор", enabled, {
+            Action(stringResource(Res.string.create_monitor), enabled, {
                 focus.clearFocus()
                 if (model.needsCreateConfirmation) confirm = true else model.createMonitor()
             }, Glyph.Add)
@@ -421,9 +447,9 @@ private fun CreateScreen(model: WatchModel) {
     }
     if (confirm) {
         ConfirmDialog(
-            "Повторить создание?",
-            "Проверьте список мониторов. Если предыдущая попытка уже сохранила монитор, повтор может создать ещё один.",
-            "Создать монитор", { confirm = false },
+            stringResource(Res.string.retry_create_title),
+            stringResource(Res.string.retry_create_description),
+            stringResource(Res.string.create_monitor), { confirm = false },
         ) { confirm = false; model.createMonitor(confirmed = true) }
     }
 }
@@ -440,19 +466,19 @@ private fun DetailScreen(model: WatchModel) {
 
     ScreenBody(model) {
         item {
-            if (monitor == null) Heading("Монитор")
+            if (monitor == null) Heading(stringResource(Res.string.monitor))
             else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Heading(monitor.name)
                 MonitorStatus(monitor)
-                IconLabel(Glyph.Row, "${monitor.rowKey} · ${monitor.rowValue}")
+                IconLabel(Glyph.Row, stringResource(Res.string.row_summary, monitor.rowKey, monitor.rowValue))
             }
         }
         if (monitor != null) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        SectionTitle("Последние значения", Glyph.Table, Modifier.weight(1f))
-                        ToolbarButton(Glyph.Refresh, "Обновить монитор", enabled, model::refreshDetail)
+                        SectionTitle(stringResource(Res.string.last_values), Glyph.Table, Modifier.weight(1f))
+                        ToolbarButton(Glyph.Refresh, stringResource(Res.string.refresh_monitor), enabled, model::refreshDetail)
                     }
                     val checkError = monitor.lastError ?: source?.lastError
                     if (checkError != null) InlineError(checkError)
@@ -465,46 +491,46 @@ private fun DetailScreen(model: WatchModel) {
                             Column {
                                 monitor.columns.forEachIndexed { index, column ->
                                     if (index > 0) GroupDivider()
-                                    ValueRow(column, monitor.values[column] ?: "Нет значения")
+                                    ValueRow(column, monitor.values[column] ?: stringResource(Res.string.no_value))
                                 }
                             }
                         }
                     } else {
-                        Muted("Значения появятся после первой успешной проверки.")
+                        Muted(stringResource(Res.string.values_pending))
                     }
 
-                    WatchActionRow("История изменений", Glyph.Clock, enabled, { model.openHistory() })
+                    WatchActionRow(stringResource(Res.string.change_history), Glyph.Clock, enabled, { model.openHistory() })
                 }
             }
             item {
                 Section {
-                    SectionTitle("Наблюдение", Glyph.Rule)
-                    InfoRow("Правило", monitor.rule.title)
+                    SectionTitle(stringResource(Res.string.watch_section), Glyph.Rule)
+                    InfoRow(stringResource(Res.string.rule), stringResource(monitor.rule.title))
                     if (source != null) {
-                        InfoRow("Интервал проверок", displayInterval(source.intervalSeconds))
-                        InfoRow("Последняя проверка", source.lastCheckedAt?.let { displayTime(it, zone) } ?: "Ещё не было")
+                        InfoRow(stringResource(Res.string.check_interval), displayInterval(source.intervalSeconds))
+                        InfoRow(stringResource(Res.string.last_check), source.lastCheckedAt?.let { displayTime(it, zone) } ?: stringResource(Res.string.never_checked))
                         if (monitor.active) {
-                            InfoRow("Следующая не раньше", displayTime(source.nextCheckAt, zone))
+                            InfoRow(stringResource(Res.string.next_check), displayTime(source.nextCheckAt, zone))
                         }
-                        WatchActionRow("Открыть таблицу", Glyph.Link, enabled, {
+                        WatchActionRow(stringResource(Res.string.open_sheet), Glyph.Link, enabled, {
                             linkError = runCatching {
                                 uriHandler.openUri("https://docs.google.com/spreadsheets/d/${source.spreadsheetId}/edit#gid=${source.sheetId}")
                             }.isFailure
                         })
-                        if (linkError) InlineError("Не удалось открыть таблицу.")
+                        if (linkError) InlineError(stringResource(Res.string.open_sheet_failed))
                     }
                 }
             }
             item {
                 Section {
                     WatchActionRow(
-                        if (monitor.active) "Поставить на паузу" else "Возобновить наблюдение",
+                        if (monitor.active) stringResource(Res.string.pause_monitor) else stringResource(Res.string.resume_monitor),
                         if (monitor.active) Glyph.Pause else Glyph.Play,
                         enabled,
                         { model.setActive(!monitor.active) },
                     )
                     WatchActionRow(
-                        "Удалить монитор", Glyph.Trash, enabled, { confirmDelete = true }, destructive = true,
+                        stringResource(Res.string.delete_monitor), Glyph.Trash, enabled, { confirmDelete = true }, destructive = true,
                     )
                 }
             }
@@ -512,8 +538,8 @@ private fun DetailScreen(model: WatchModel) {
     }
     if (confirmDelete && monitor != null) {
         ConfirmDialog(
-            "Удалить монитор?", "«${monitor.name}» и его история будут удалены с сервера.",
-            "Удалить", { confirmDelete = false },
+            stringResource(Res.string.delete_monitor_title), stringResource(Res.string.delete_monitor_description, monitor.name),
+            stringResource(Res.string.delete), { confirmDelete = false },
         ) { confirmDelete = false; model.deleteMonitor() }
     }
 }
@@ -551,8 +577,8 @@ private fun HistoryScreen(model: WatchModel) {
     ScreenBody(model, itemSpacing = 14.dp) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Heading("История изменений", model.monitor?.name, Modifier.weight(1f))
-                ToolbarButton(Glyph.Refresh, "Обновить историю", enabled) { model.refreshHistory() }
+                Heading(stringResource(Res.string.change_history), model.monitor?.name, Modifier.weight(1f))
+                ToolbarButton(Glyph.Refresh, stringResource(Res.string.refresh_history), enabled) { model.refreshHistory() }
             }
         }
         item {
@@ -564,16 +590,16 @@ private fun HistoryScreen(model: WatchModel) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 WatchGlyph(Glyph.Filter, MaterialTheme.colorScheme.primary)
-                Text("Только по правилу", Modifier.weight(1f))
+                Text(stringResource(Res.string.only_matching), Modifier.weight(1f))
                 Switch(model.matched, onCheckedChange = null, enabled = enabled)
             }
         }
         if (model.changes?.isEmpty() == true) {
             item {
                 Section {
-                    SectionTitle(if (model.matched) "Нет совпадений" else "Изменений пока нет", Glyph.Clock)
-                    Muted(if (model.matched) "Снимите фильтр, чтобы увидеть все изменения."
-                    else "Изменения появятся здесь после проверки таблицы.")
+                    SectionTitle(if (model.matched) stringResource(Res.string.no_matches) else stringResource(Res.string.empty_history), Glyph.Clock)
+                    Muted(if (model.matched) stringResource(Res.string.clear_filter_hint)
+                    else stringResource(Res.string.empty_history_description))
                 }
             }
         }
@@ -586,14 +612,14 @@ private fun HistoryScreen(model: WatchModel) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     IconLabel(Glyph.Calendar, displayTime(change.detectedAt, zone))
                     Text(change.column, style = MaterialTheme.typography.titleLarge)
-                    Muted(change.type.title)
+                    Muted(stringResource(change.type.title))
                     GroupDivider()
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        HistoryValue("Было", change.oldValue, Modifier.weight(1f))
+                        HistoryValue(stringResource(Res.string.old_value), change.oldValue, Modifier.weight(1f))
                         WatchGlyph(Glyph.Forward, MaterialTheme.colorScheme.onSurfaceVariant, Modifier.align(Alignment.CenterVertically))
-                        HistoryValue("Стало", change.newValue, Modifier.weight(1f), current = true)
+                        HistoryValue(stringResource(Res.string.new_value), change.newValue, Modifier.weight(1f), current = true)
                     }
-                    if (change.matchesRule) Status("По правилу", positive = true)
+                    if (change.matchesRule) Status(stringResource(Res.string.matches_rule), positive = true)
                 }
             }
         }
@@ -604,41 +630,79 @@ private fun HistoryScreen(model: WatchModel) {
 }
 
 @Composable
-private fun AccountScreen(model: WatchModel) {
+private fun AccountScreen(model: WatchModel, themeMode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
     val session = model.session ?: return
     val enabled = model.busy == null
     var confirm by remember { mutableStateOf(false) }
     ScreenBody(model) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Heading("Аккаунт")
+                Heading(stringResource(Res.string.account))
                 IconLabel(Glyph.Account, session.credentials.account.name)
                 session.login?.let { IconLabel(Glyph.Key, it) }
+            }
+        }
+        item {
+            Section {
+                SectionTitle(stringResource(Res.string.theme), Glyph.Theme)
+                ThemeSelector(themeMode, onThemeChange)
             }
         }
         if (session.canEnablePassword) {
             item {
                 Section {
-                    SectionTitle("Вход в аккаунт", Glyph.Key)
-                    Muted("Подключите пароль, чтобы сохранить доступ к своим мониторам после выхода.")
-                    WatchActionRow("Подключить пароль", Glyph.Forward, enabled, model::openEnablePassword)
+                    SectionTitle(stringResource(Res.string.account_sign_in), Glyph.Key)
+                    Muted(stringResource(Res.string.password_access_hint))
+                    WatchActionRow(stringResource(Res.string.enable_password), Glyph.Forward, enabled, model::openEnablePassword)
                 }
             }
         }
         item {
             Section {
                 DonationAction(session, enabled)
-                WatchActionRow("Выйти из аккаунта", Glyph.Exit, enabled, { confirm = true })
+                WatchActionRow(stringResource(Res.string.sign_out), Glyph.Exit, enabled, { confirm = true })
             }
         }
     }
     if (confirm) {
         ConfirmDialog(
-            "Выйти из аккаунта?",
-            if (session.canEnablePassword) "Чтобы снова войти в этот аккаунт, сначала подключите пароль."
-            else "Чтобы вернуться, введите свой логин и пароль.",
-            "Выйти", { confirm = false },
+            stringResource(Res.string.sign_out_title),
+            if (session.canEnablePassword) stringResource(Res.string.sign_out_password_hint)
+            else stringResource(Res.string.sign_out_description),
+            stringResource(Res.string.sign_out_action), { confirm = false },
         ) { confirm = false; model.signOut() }
+    }
+}
+
+@Composable
+private fun ThemeSelector(mode: ThemeMode, onChange: (ThemeMode) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val segmentShape = MaterialTheme.shapes.small
+    Row(
+        modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth().height(IntrinsicSize.Min)
+            .background(colors.surfaceVariant, MaterialTheme.shapes.medium)
+            .padding(4.dp)
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        ThemeMode.entries.forEach { option ->
+            val selected = mode == option
+            Box(
+                modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)
+                    .clip(segmentShape)
+                    .background(if (selected) colors.primary else Color.Transparent)
+                    .selectable(selected, role = Role.RadioButton, onClick = { onChange(option) })
+                    .padding(horizontal = 4.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(option.title),
+                    color = if (selected) colors.onPrimary else colors.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelLarge,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
     }
 }
 
@@ -661,7 +725,7 @@ private fun ScreenBody(
     ) {
         model.error?.let { error ->
             item {
-                InlineError(error, if (model.busy == null) model.retry else null)
+                InlineError(error.resolve(), if (model.busy == null) model.retry else null)
             }
         }
         model.notice?.let { notice ->
@@ -677,7 +741,7 @@ private fun ScreenBody(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         WatchGlyph(Glyph.Check, LocalContentColor.current)
-                        Text(notice)
+                        Text(notice.resolve())
                     }
                 }
             }
@@ -734,7 +798,7 @@ private fun HistoryValue(label: String, value: String?, modifier: Modifier, curr
     Column(modifier.padding(vertical = 5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(label, color = palette.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
         Text(
-            value ?: "Нет значения",
+            value ?: stringResource(Res.string.no_value),
             color = if (current) palette.primary else palette.onSurfaceVariant,
             style = if (current) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
         )
@@ -748,7 +812,7 @@ private fun Muted(text: String) {
 
 @Composable
 private fun MonitorStatus(monitor: Monitor) {
-    Status(monitor.status, positive = monitor.active && monitor.initialized && monitor.lastError == null,
+    Status(stringResource(monitor.status), positive = monitor.active && monitor.initialized && monitor.lastError == null,
         error = monitor.active && monitor.lastError != null)
 }
 
@@ -769,7 +833,7 @@ private fun Status(text: String, positive: Boolean = false, error: Boolean = fal
 @Composable
 private fun MoreButton(enabled: Boolean, onClick: () -> Unit) {
     TextButton(onClick, enabled = enabled) {
-        Text("Показать ещё")
+        Text(stringResource(Res.string.load_more))
     }
 }
 
@@ -782,7 +846,7 @@ private fun InlineError(text: String, retry: (() -> Unit)? = null) {
     ) {
         Column(Modifier.fillMaxWidth().padding(14.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
             Text(text)
-            if (retry != null) TextButton(retry) { Text("Повторить загрузку") }
+            if (retry != null) TextButton(retry) { Text(stringResource(Res.string.retry_loading)) }
         }
     }
 }
@@ -808,7 +872,7 @@ private fun DraftInput(
 private fun Input(
     value: String,
     label: String,
-    error: String?,
+    error: StringResource?,
     enabled: Boolean,
     keyboard: KeyboardType = KeyboardType.Text,
     description: String? = null,
@@ -820,7 +884,7 @@ private fun Input(
     autoCorrect: Boolean = true,
     onChange: (String) -> Unit,
 ) {
-    val support = error ?: description
+    val support = error?.let { stringResource(it) } ?: description
     OutlinedTextField(
         value = value,
         onValueChange = onChange,
@@ -874,6 +938,6 @@ private fun ConfirmDialog(
         title = { Text(title) },
         text = { Text(text) },
         confirmButton = { TextButton(confirm) { Text(label) } },
-        dismissButton = { TextButton(dismiss) { Text("Отмена") } },
+        dismissButton = { TextButton(dismiss) { Text(stringResource(Res.string.cancel)) } },
     )
 }

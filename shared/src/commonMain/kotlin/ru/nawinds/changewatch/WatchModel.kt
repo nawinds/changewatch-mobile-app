@@ -9,6 +9,8 @@ import io.ktor.client.network.sockets.ConnectTimeoutException
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.StringResource
+import ru.nawinds.changewatch.resources.*
 
 internal enum class Screen { LOGIN, MONITORS, CREATE, DETAIL, HISTORY, ACCOUNT, ENABLE_PASSWORD }
 
@@ -28,13 +30,13 @@ internal class WatchModel(
     var draft by mutableStateOf(MonitorDraft())
     var screen by mutableStateOf(if (session == null) Screen.LOGIN else Screen.MONITORS)
         private set
-    var fields by mutableStateOf<Map<Field, String>>(emptyMap())
+    var fields by mutableStateOf<Map<Field, StringResource>>(emptyMap())
         private set
-    var busy by mutableStateOf<String?>(null)
+    var busy by mutableStateOf<UiMessage?>(null)
         private set
-    var error by mutableStateOf<String?>(null)
+    var error by mutableStateOf<UiMessage?>(null)
         private set
-    var notice by mutableStateOf<String?>(null)
+    var notice by mutableStateOf<UiMessage?>(null)
         private set
     var retry by mutableStateOf<(() -> Unit)?>(null)
         private set
@@ -91,7 +93,7 @@ internal class WatchModel(
         val normalizedLogin = login.trim().lowercase()
         fields = passwordFormErrors(login, password, name.takeIf { create })
         if (fields.isNotEmpty()) return
-        run(if (create) "Создаём аккаунт…" else "Входим…", mutation = create) {
+        run(if (create) UiMessage(Res.string.message_creating_account) else UiMessage(Res.string.message_signing_in), mutation = create) {
             val credentials = if (create) api.register(name.trim(), normalizedLogin, password)
                 else api.login(normalizedLogin, password)
             val newSession = Session(
@@ -100,8 +102,8 @@ internal class WatchModel(
             val saved = saveSession(newSession)
             screen = Screen.MONITORS
             notice = when {
-                !saved -> "Вход выполнен, но устройство не смогло сохранить сессию. При следующем запуске войдите снова."
-                create -> "Аккаунт создан."
+                !saved -> UiMessage(Res.string.message_session_not_saved)
+                create -> UiMessage(Res.string.message_account_created)
                 else -> null
             }
             loadMonitorPage(reset = true)
@@ -121,7 +123,7 @@ internal class WatchModel(
         val normalizedLogin = login.trim().lowercase()
         fields = passwordFormErrors(login, password)
         if (fields.isNotEmpty()) return
-        run("Подключаем вход по паролю…") {
+        run(UiMessage(Res.string.message_enabling_password)) {
             val alreadyConfigured = try {
                 api.enablePassword(active, normalizedLogin, password)
                 false
@@ -134,18 +136,18 @@ internal class WatchModel(
                 api.login(normalizedLogin, password)
             } catch (failure: ApiFailure) {
                 if (failure.status != 401) throw failure
-                error = if (alreadyConfigured) "Этот логин уже занят или вход по паролю уже подключён. Проверьте логин и пароль."
-                    else "Пароль подключён, но войти не удалось. Попробуйте ещё раз."
+                error = if (alreadyConfigured) UiMessage(Res.string.message_login_conflict)
+                    else UiMessage(Res.string.message_password_enabled_login_failed)
                 return@run
             }
             if (credentials.account.id != active.credentials.account.id) {
-                error = "Этот логин принадлежит другому аккаунту."
+                error = UiMessage(Res.string.message_different_account)
                 return@run
             }
             val saved = saveSession(active.copy(credentials = credentials, login = normalizedLogin))
             screen = Screen.ACCOUNT
-            notice = if (saved) "Вход по логину и паролю подключён."
-                else "Пароль подключён, но сессия не сохранилась на устройстве. После перезапуска войдите с паролем."
+            notice = if (saved) UiMessage(Res.string.message_password_enabled)
+                else UiMessage(Res.string.message_password_enabled_session_not_saved)
         }
     }
 
@@ -158,7 +160,7 @@ internal class WatchModel(
     fun signOut() {
         if (busy != null) return
         if (!storage.write(null)) {
-            error = "Не удалось удалить данные входа с устройства. Повторите выход."
+            error = UiMessage(Res.string.message_sign_out_failed)
             return
         }
         resetSession()
@@ -188,7 +190,7 @@ internal class WatchModel(
     }
 
     fun refreshMonitors(reset: Boolean = true) {
-        run("Загружаем мониторы…", retryAction = { refreshMonitors(reset) }) {
+        run(UiMessage(Res.string.message_loading_monitors), retryAction = { refreshMonitors(reset) }) {
             loadMonitorPage(reset)
         }
     }
@@ -220,7 +222,7 @@ internal class WatchModel(
         fields = draft.errors()
         val link = sheetLink(draft.link)
         if (fields.isNotEmpty() || link == null) return
-        run("Создаём монитор…", mutation = true) {
+        run(UiMessage(Res.string.message_creating_monitor), mutation = true) {
             val activeSession = requireNotNull(session)
             val createdSource = api.createSource(activeSession, link)
             val created = try {
@@ -237,7 +239,7 @@ internal class WatchModel(
             monitor = created
             source = createdSource
             screen = Screen.DETAIL
-            notice = "Монитор создан."
+            notice = UiMessage(Res.string.message_monitor_created)
             loadDetail()
         }
     }
@@ -254,7 +256,7 @@ internal class WatchModel(
     }
 
     fun refreshDetail() {
-        run("Обновляем монитор…", retryAction = ::refreshDetail) { loadDetail() }
+        run(UiMessage(Res.string.message_refreshing_monitor), retryAction = ::refreshDetail) { loadDetail() }
     }
 
     private suspend fun loadDetail() {
@@ -266,23 +268,23 @@ internal class WatchModel(
 
     fun setActive(active: Boolean) {
         val id = selectedId ?: return
-        run(if (active) "Возобновляем наблюдение…" else "Ставим на паузу…", mutation = true) {
+        run(if (active) UiMessage(Res.string.message_resuming_monitor) else UiMessage(Res.string.message_pausing_monitor), mutation = true) {
             monitor = api.setActive(requireNotNull(session), id, active)
-            notice = if (active) "Наблюдение возобновлено." else "Монитор на паузе."
+            notice = if (active) UiMessage(Res.string.message_monitor_resumed) else UiMessage(Res.string.message_monitor_paused)
             loadDetail()
         }
     }
 
     fun deleteMonitor() {
         val id = selectedId ?: return
-        run("Удаляем монитор…", mutation = true) {
+        run(UiMessage(Res.string.message_deleting_monitor), mutation = true) {
             api.delete(requireNotNull(session), id)
             selectedId = null
             monitor = null
             source = null
             monitors = monitors?.filterNot { it.id == id }
             screen = Screen.MONITORS
-            notice = "Монитор и его история удалены."
+            notice = UiMessage(Res.string.message_monitor_deleted)
             loadMonitorPage(reset = true)
         }
     }
@@ -314,7 +316,7 @@ internal class WatchModel(
 
     fun refreshHistory(reset: Boolean = true) {
         val id = selectedId ?: return
-        run("Загружаем историю…", retryAction = { refreshHistory(reset) }) {
+        run(UiMessage(Res.string.message_loading_history), retryAction = { refreshHistory(reset) }) {
             val offset = if (reset) 0 else changeOffset
             if (monitor == null) loadDetail()
             val page = api.changes(requireNotNull(session), id, offset, matched)
@@ -344,7 +346,7 @@ internal class WatchModel(
     }
 
     private fun run(
-        label: String,
+        label: UiMessage,
         mutation: Boolean = false,
         retryAction: (() -> Unit)? = null,
         block: suspend () -> Unit,
@@ -361,13 +363,13 @@ internal class WatchModel(
                 if (failure is ApiFailure && failure.status == 401 && session != null) {
                     val cleared = storage.write(null)
                     resetSession()
-                    error = if (cleared) "Сессия истекла. Войдите снова."
-                    else "Сессия истекла. Не удалось удалить старые данные входа с устройства."
+                    error = if (cleared) UiMessage(Res.string.message_session_expired)
+                    else UiMessage(Res.string.message_session_expired_clear_failed)
                 } else {
                     val confirmed = notice != null
                     error = when {
                         screen == Screen.CREATE && createResponseLost -> unknownCreate
-                        confirmed -> "Действие сохранено. Не удалось обновить экран. Нажмите «Обновить»."
+                        confirmed -> UiMessage(Res.string.message_action_saved_refresh_failed)
                         else -> messageFor(failure, mutation)
                     }
                     retry = when {
@@ -382,35 +384,35 @@ internal class WatchModel(
         }
     }
 
-    private fun messageFor(failure: Exception, mutation: Boolean): String {
+    private fun messageFor(failure: Exception, mutation: Boolean): UiMessage {
         if (failure is ApiFailure) {
             if (screen == Screen.LOGIN || screen == Screen.ENABLE_PASSWORD) {
                 when (failure.status) {
-                    400 -> return "Проверьте логин и пароль."
-                    401 -> return "Неверный логин или пароль."
-                    409 -> return "Этот логин уже занят."
-                    429, 503 -> return "Сервис входа загружен. Попробуйте чуть позже."
+                    400 -> return UiMessage(Res.string.message_check_login)
+                    401 -> return UiMessage(Res.string.message_invalid_credentials)
+                    409 -> return UiMessage(Res.string.message_login_taken)
+                    429, 503 -> return UiMessage(Res.string.message_login_busy)
                 }
             }
             val detail = failure.detail?.take(250)?.trim()?.takeIf(String::isNotEmpty)
             return when (failure.status) {
-                400 -> "Сервер отклонил данные. Проверьте поля и попробуйте снова." + detail.orEmptyWithSpace()
-                401 -> "Войдите снова."
-                403 -> "У этого аккаунта нет доступа."
-                404 -> if (screen == Screen.LOGIN || screen == Screen.ENABLE_PASSWORD) "Сервис входа временно недоступен. Попробуйте позже."
-                    else "Запись недоступна. Вернитесь к списку и обновите его."
-                409 -> "Действие сейчас недоступно. Обновите данные и попробуйте позже." + detail.orEmptyWithSpace()
-                502 -> "Внешний сервис недоступен. Проверьте, что таблица открыта по ссылке, и повторите позже." + detail.orEmptyWithSpace()
-                else -> if (mutation) "Сервер не подтвердил действие. Проверьте результат перед повтором."
-                    else "Сервер временно недоступен. Повторите загрузку позже."
+                400 -> UiMessage(Res.string.message_bad_request).withDetail(detail)
+                401 -> UiMessage(Res.string.message_sign_in_again)
+                403 -> UiMessage(Res.string.message_forbidden)
+                404 -> if (screen == Screen.LOGIN || screen == Screen.ENABLE_PASSWORD) UiMessage(Res.string.message_sign_in_unavailable)
+                    else UiMessage(Res.string.message_missing_record)
+                409 -> UiMessage(Res.string.message_conflict).withDetail(detail)
+                502 -> UiMessage(Res.string.message_upstream_unavailable).withDetail(detail)
+                else -> if (mutation) UiMessage(Res.string.message_mutation_unconfirmed)
+                    else UiMessage(Res.string.message_server_unavailable)
             }
         }
         val explanation = when (failure) {
-            is HttpRequestTimeoutException, is ConnectTimeoutException -> "Сервер не ответил вовремя."
-            is InvalidResponse -> "Сервер вернул неожиданный ответ. Попробуйте позже."
-            else -> "Нет связи с сервером. Проверьте подключение к интернету."
+            is HttpRequestTimeoutException, is ConnectTimeoutException -> UiMessage(Res.string.message_timeout)
+            is InvalidResponse -> UiMessage(Res.string.message_invalid_response)
+            else -> UiMessage(Res.string.message_offline)
         }
-        return if (mutation) "$explanation Проверьте результат перед повтором." else explanation
+        return if (mutation) UiMessage(Res.string.message_check_mutation_result, explanation) else explanation
     }
 
     override fun onCleared() {
@@ -418,8 +420,6 @@ internal class WatchModel(
     }
 
     private companion object {
-        const val unknownCreate = "Сервер не подтвердил создание. Проверьте список мониторов перед следующей попыткой."
+        val unknownCreate = UiMessage(Res.string.message_create_unconfirmed)
     }
 }
-
-private fun String?.orEmptyWithSpace(): String = if (this == null) "" else " $this"
