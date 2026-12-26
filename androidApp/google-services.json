@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "873468439436",
+    "project_id": "changewatch-12992",
+    "storage_bucket": "changewatch-12992.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:873468439436:android:3d5669e91590ec644fc4a9",
+        "android_client_info": {
+          "package_name": "ru.nawinds.changewatch"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDnzA7W9MYMa4rD6p9JlI6xppEsMI7keW8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
